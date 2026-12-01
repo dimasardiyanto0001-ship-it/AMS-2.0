@@ -142,6 +142,21 @@ function createPermissionsSheet_(ss) {
  */
 function ensureRolesSheets_() {
   const ss = getSpreadsheet_();
+  // Perbaikan struktur (migrasi, dedupe, baris izin) cukup dicek sesekali, bukan di setiap request.
+  const cache = CacheService.getScriptCache();
+  if (cache.get(ROLES_READY_KEY_)) {
+    const r = ss.getSheetByName(CONFIG.SHEET_ROLES), p = ss.getSheetByName(CONFIG.SHEET_ROLE_PERMISSIONS);
+    if (r && p) return { rolesSheet: r, permSheet: p };
+  }
+  const result = ensureRolesSheetsFull_(ss);
+  try { cache.put(ROLES_READY_KEY_, '1', 600); } catch (e) {}
+  return result;
+}
+
+const ROLES_READY_KEY_ = 'roles_ready_v2';
+const PERM_ROWS_KEY_ = 'perm_rows_v1';
+
+function ensureRolesSheetsFull_(ss) {
   return withScriptLock_(() => {
     let rolesSheet = ss.getSheetByName(CONFIG.SHEET_ROLES);
     let permSheet = ss.getSheetByName(CONFIG.SHEET_ROLE_PERMISSIONS);
@@ -222,12 +237,26 @@ function readPermissionRows_() {
 
 /* ============================ CEK AKSES ============================ */
 
+/** Izin menu untuk pengecekan akses: dicache 30 detik (dibersihkan saat izin diubah). */
+function readPermissionRowsCached_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get(PERM_ROWS_KEY_);
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  const rows = readPermissionRows_().rows;
+  try { cache.put(PERM_ROWS_KEY_, JSON.stringify(rows), 30); } catch (e) {}
+  return rows;
+}
+
+function clearPermissionCache_() {
+  try { CacheService.getScriptCache().remove(PERM_ROWS_KEY_); } catch (e) {}
+}
+
 function checkMenuPermission_(token, menuKey, colIndex, label) {
   const session = verifySession_(token);
   if (isSuperAdminRole_(session.role)) return session;
 
   const roleName = resolveRoleName_(session.role);
-  const row = readPermissionRows_().rows.find(r => String(r[0]) === roleName && String(r[1]) === menuKey);
+  const row = readPermissionRowsCached_().find(r => String(r[0]) === roleName && String(r[1]) === menuKey);
   if (!(row && row[colIndex])) {
     throw new Error('Role "' + roleName + '" tidak punya izin ' + label + ' fitur ini (menu: ' + menuKey +
       '). Hubungi Super Admin untuk mengaktifkan lewat Setting > Hak Akses.');
@@ -377,6 +406,7 @@ function addRole(roleName, deskripsi, token) {
     const rows = MENU_LIST.map(m => [roleName, m.key, false, false]);
     permSheet.getRange(permSheet.getLastRow() + 1, 1, rows.length, 4).setValues(rows);
     SpreadsheetApp.flush();
+    clearPermissionCache_();
   });
 
   catatAuditLog_(session, 'Tambah Role', 'Hak Akses', roleName, deskripsi || '-');
@@ -415,6 +445,7 @@ function setRolePermissions(roleName, menuKeys, editMenuKeys, token) {
     });
     if (changed) sheets.permSheet.getRange(2, 1, rows.length, 4).setValues(rows);
     SpreadsheetApp.flush();
+    clearPermissionCache_();
   });
 
   catatAuditLog_(session, 'Ubah Hak Akses', 'Hak Akses', roleName,

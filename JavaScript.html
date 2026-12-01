@@ -205,7 +205,7 @@
   let MY_PERMISSIONS_ = { view: [], edit: [] };
   let STATE = null;
   let SESSION = null; // { token, username, nama, role }
-  const POLL_INTERVAL_MS = 20000;
+  const POLL_INTERVAL_MS = 60000;   // refresh data penuh otomatis (hemat: tiap 20 dtk terlalu berat untuk server)
   let pollTimer = null;
   const SESSION_STORAGE_KEY = 'rekap_session_v1';
   let currentViewPeriodKey = 'active'; // 'active' atau periodKey arsip
@@ -329,9 +329,19 @@ const TAB_TITLES_ = {
   function startPolling() {
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(() => {
-      if (SESSION && currentViewPeriodKey === 'active') loadData(false); // jangan polling kalau sedang lihat arsip / belum login
+      if (document.hidden) return;   // tab tidak dibuka: jangan bebani server
+      if (SESSION && currentViewPeriodKey === 'active') { lastAutoRefreshAt_ = Date.now(); loadData(false); } // jangan polling kalau sedang lihat arsip / belum login
     }, POLL_INTERVAL_MS);
   }
+
+  var lastAutoRefreshAt_ = Date.now();
+  // Kembali ke tab setelah lama: segarkan sekali agar data tidak basi.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && SESSION && currentViewPeriodKey === 'active' && Date.now() - lastAutoRefreshAt_ > POLL_INTERVAL_MS) {
+      lastAutoRefreshAt_ = Date.now();
+      loadData(false);
+    }
+  });
 
   /** Deteksi pesan error yang berarti sesi login sudah tidak valid, supaya otomatis diarahkan balik ke gate. */
   function isAuthError_(message) {
@@ -4543,7 +4553,7 @@ function startPengajuanBadgePolling_() {
   loadPengajuanBadgeCount_();
   loadPersetujuanJadwalBadge_();
   if (pengajuanBadgePollTimer) clearInterval(pengajuanBadgePollTimer);
-  pengajuanBadgePollTimer = setInterval(() => { loadPengajuanBadgeCount_(); loadPersetujuanJadwalBadge_(); }, 60000);
+  pengajuanBadgePollTimer = setInterval(() => { if (document.hidden) return; loadPengajuanBadgeCount_(); loadPersetujuanJadwalBadge_(); }, 120000);
 }
 
 function canManageEmployee_() {
@@ -4891,7 +4901,7 @@ let notifPollTimer = null;
 function startNotifPolling_() {
   loadNotifications_();
   if (notifPollTimer) clearInterval(notifPollTimer);
-  notifPollTimer = setInterval(loadNotifications_, 30000);
+  notifPollTimer = setInterval(() => { if (!document.hidden) loadNotifications_(); }, 90000);
 }
 
 function getNotifLastSeen_() {
