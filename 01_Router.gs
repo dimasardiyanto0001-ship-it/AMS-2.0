@@ -57,6 +57,7 @@ const ROUTES = {
   getArchivedData: { fn: 'getArchivedData', args: ['periodKey', 'token', 'department'] },
   getPeriodMeta: { fn: 'getPeriodMeta', args: ['periodKey', 'token'] },
   archiveCurrentPeriod: { fn: 'archiveCurrentPeriod', args: ['token'] },
+  getKesiapanPeriodeBaru: { fn: 'getKesiapanPeriodeBaru', args: ['token'] },
   mulaiPeriodeBaru: { fn: 'mulaiPeriodeBaru', args: ['token'] },
   deleteArchivedPeriod: { fn: 'deleteArchivedPeriod', args: ['periodKey', 'token'] },
   getMonthlyTrendYear: { fn: 'getMonthlyTrendYear', args: ['tahun', 'token'] },

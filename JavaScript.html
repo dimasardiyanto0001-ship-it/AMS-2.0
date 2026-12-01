@@ -42,6 +42,7 @@
   getArchivedData: ['periodKey', 'token', 'department'],
   getPeriodMeta: ['periodKey', 'token'],
   archiveCurrentPeriod: ['token'],
+  getKesiapanPeriodeBaru: ['token'],
   mulaiPeriodeBaru: ['token'],
   deleteArchivedPeriod: ['periodKey', 'token'],
   getMonthlyTrendYear: ['tahun', 'token'],
@@ -681,8 +682,20 @@ function onDepartmentFilterChange() {
     toast('Hanya admin yang boleh memulai periode baru', true);
     return;
   }
+  // Cek dulu departemen mana yang belum upload draf; bila pengecekan gagal, lanjut tanpa peringatan.
+  google.script.run
+    .withSuccessHandler(k => lanjutMulaiPeriodeBaru_(k))
+    .withFailureHandler(() => lanjutMulaiPeriodeBaru_(null))
+    .getKesiapanPeriodeBaru(SESSION.token);
+}
+  function lanjutMulaiPeriodeBaru_(kesiapan) {
   const periodLabel = (STATE && STATE.period) ? STATE.period : 'periode aktif saat ini';
+  const peringatan = (kesiapan && kesiapan.belumUpload && kesiapan.belumUpload.length)
+    ? '⚠ PERHATIAN: departemen berikut BELUM upload draf jadwal ' + kesiapan.bulan + ':\n   - ' + kesiapan.belumUpload.join('\n   - ') +
+      '\n   Jadwal mereka akan kosong setelah periode baru dimulai.\n\n'
+    : '';
   const confirmed = confirm(
+    peringatan +
     'Mulai periode baru?\n\n' +
     'Ini akan OTOMATIS:\n' +
     '1) Mengarsipkan data "' + periodLabel + '" (aman, tersimpan di arsip)\n' +
