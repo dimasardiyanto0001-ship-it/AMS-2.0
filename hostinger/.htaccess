@@ -1,0 +1,30 @@
+# AMS di Hostinger (LiteSpeed/Apache). Padanan dari netlify.toml.
+RewriteEngine On
+
+# Paksa HTTPS (aktifkan setelah SSL domain berstatus aktif)
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Alamat pendek -> halaman (tanpa mengubah URL di browser)
+RewriteRule ^absensi/?$ /absensi-online.html [L]
+RewriteRule ^izin/?$ /izin.html [L]
+
+# Nama lama -> nama baru
+RewriteRule ^FormIzin\.html$ /izin.html [L,R=301]
+RewriteRule ^AbsensiOnline\.html$ /absensi-online.html [L,R=301]
+
+DirectoryIndex index.html
+
+<IfModule mod_headers.c>
+  Header set X-Content-Type-Options "nosniff"
+  Header set Referrer-Policy "strict-origin-when-cross-origin"
+  Header set X-Frame-Options "DENY"
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "^sw\.js$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
+
+AddType application/manifest+json .webmanifest
