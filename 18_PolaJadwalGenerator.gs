@@ -247,7 +247,7 @@ function modPositif_(n, m) {
  */
 function generateJadwalDariPola(mode, token) {
   const session = requireUploadAccess_(token, 'Hanya akun dengan role "Super Admin" atau "Admin" yang boleh generate Jadwal dari Pola.');
-  const stage = !isSuperAdminRole_(session.role);   // Admin: hasil generate menunggu persetujuan HOD
+  const stage = !canEditJadwalDirect_(session);   // Admin: hasil generate menunggu persetujuan HOD (Kepala Departemen langsung)
   const stagedChanges = [];
   mode = (mode === 'timpaSemua') ? 'timpaSemua' : 'kosongSaja';
 

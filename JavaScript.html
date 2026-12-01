@@ -2666,7 +2666,7 @@ function submitDeleteEmployee() {
   var DRAF_TARGET_KEY_ = '';
 
   function canManageDraf_() {
-    return !!SESSION && (SESSION.role === 'Super Admin' || String(SESSION.role || '').trim().toLowerCase() === 'admin');
+    return !!SESSION && (SESSION.role === 'Super Admin' || ['admin', 'kepala departemen'].indexOf(String(SESSION.role || '').trim().toLowerCase()) !== -1);
   }
 
   function renderDrafPanel_(res) {
@@ -2842,7 +2842,7 @@ function submitDeleteEmployee() {
   /* ============ UPLOAD REALISASI (EXCEL) ============ */
 
   function canUploadRealisasiFinger_() {
-    return !!SESSION && (SESSION.role === 'Super Admin' || String(SESSION.role || '').trim().toLowerCase() === 'admin');
+    return !!SESSION && (SESSION.role === 'Super Admin' || ['admin', 'kepala departemen'].indexOf(String(SESSION.role || '').trim().toLowerCase()) !== -1);
   }
 
   function triggerRealisasiUpload() {
@@ -4364,6 +4364,8 @@ let PJ_LIST_DATA = [];
 let pjDetailId_ = null;
 
 function isHod_() { return !!SESSION && SESSION.role === 'Super Admin'; }
+/** HOD, atau Kepala Departemen (terikat departemen) boleh menyetujui/menolak pengajuan jadwal. */
+function canDecidePj_() { return isHod_() || (!!SESSION && String(SESSION.role || '').trim().toLowerCase() === 'kepala departemen' && !!SESSION.department); }
 
 function notifyJadwalDiajukan_(info) {
   if (info && info.menunggu) {
@@ -4374,7 +4376,7 @@ function notifyJadwalDiajukan_(info) {
 }
 
 function loadPersetujuanJadwalBadge_() {
-  if (!isHod_()) return;
+  if (!canDecidePj_()) return;
   google.script.run
     .withSuccessHandler(res => {
       const badge = document.getElementById('persetujuanJadwalBadge');
@@ -4392,7 +4394,7 @@ function loadPersetujuanJadwal_() {
   const wrap = document.getElementById('pjWrap');
   if (wrap) wrap.innerHTML = '<p class="muted">⏳ Memuat pengajuan jadwal...</p>';
   const hint = document.getElementById('pjHint');
-  if (hint && !isHod_()) hint.textContent = 'Daftar pengajuan Jadwal milik Anda. Jadwal berubah setelah HOD menekan Approve.';
+  if (hint && !canDecidePj_()) hint.textContent = 'Daftar pengajuan Jadwal milik Anda. Jadwal berubah setelah HOD menekan Approve.';
   const sel = document.getElementById('pjStatusFilter');
   google.script.run
     .withSuccessHandler(json => {
@@ -4420,8 +4422,8 @@ function renderPersetujuanJadwal_() {
     const proses = !pending && p.diprosesOleh
       ? `<br><span class="muted">oleh ${escapeHtml(p.diprosesOleh)}${p.diprosesPada ? ' · ' + new Date(p.diprosesPada).toLocaleString('id-ID') : ''}${p.catatan ? '<br>Catatan: ' + escapeHtml(p.catatan) : ''}</span>` : '';
     const aksi = `<button class="btn btn-ghost" data-pj="detail" data-id="${escapeHtml(p.id)}">🔍 Lihat</button>` +
-      (pending && isHod_() ? ` <button class="btn btn-add" data-pj="approve" data-id="${escapeHtml(p.id)}">✔ Approve</button> <button class="btn btn-danger" data-pj="reject" data-id="${escapeHtml(p.id)}">✘ Reject</button>` : '') +
-      (pending && !isHod_() ? ` <button class="btn btn-ghost" data-pj="batal" data-id="${escapeHtml(p.id)}">Batalkan</button>` : '');
+      (pending && canDecidePj_() ? ` <button class="btn btn-add" data-pj="approve" data-id="${escapeHtml(p.id)}">✔ Approve</button> <button class="btn btn-danger" data-pj="reject" data-id="${escapeHtml(p.id)}">✘ Reject</button>` : '') +
+      (pending && !canDecidePj_() ? ` <button class="btn btn-ghost" data-pj="batal" data-id="${escapeHtml(p.id)}">Batalkan</button>` : '');
     html += `<tr>
       <td>${p.diajukanPada ? new Date(p.diajukanPada).toLocaleString('id-ID') : '-'}</td>
       <td>${escapeHtml(p.pengaju)}</td>
@@ -4464,7 +4466,7 @@ function openPjDetail_(id) {
       let d; try { d = JSON.parse(json); } catch (e) { body.innerHTML = '<p style="color:#dc2626;">Data tidak valid.</p>'; return; }
       const h = d.header || {};
       document.getElementById('pjDetailTitle').textContent = 'Rincian — ' + (h.sumber || '') + ' (' + (h.jumlahSel || 0) + ' sel)';
-      if (h.status === 'Pending' && isHod_()) { approveBtn.classList.remove('hidden'); rejectBtn.classList.remove('hidden'); }
+      if (h.status === 'Pending' && canDecidePj_()) { approveBtn.classList.remove('hidden'); rejectBtn.classList.remove('hidden'); }
       let html = `<p class="muted">Pengaju: <strong>${escapeHtml(h.pengaju)}</strong> · Periode: ${escapeHtml(h.periode)} · Status: ${escapeHtml(h.status)}${h.ringkasan ? '<br>' + escapeHtml(h.ringkasan) : ''}</p>`;
       html += '<table><thead><tr><th>Karyawan</th><th>Perubahan (tanggal: lama → baru)</th></tr></thead><tbody>';
       (d.perKaryawan || []).forEach(k => {
@@ -4486,7 +4488,7 @@ function closePjDetail_() {
 }
 
 function approvePj_(id) {
-  if (!isHod_()) return;
+  if (!canDecidePj_()) return;
   if (!confirm('Setujui perubahan Jadwal ini? Jadwal akan langsung diperbarui.')) return;
   google.script.run
     .withSuccessHandler(data => {
@@ -4500,7 +4502,7 @@ function approvePj_(id) {
 }
 
 function rejectPj_(id) {
-  if (!isHod_()) return;
+  if (!canDecidePj_()) return;
   const catatan = prompt('Alasan penolakan (opsional):');
   if (catatan === null) return;
   google.script.run
@@ -4532,11 +4534,11 @@ function startPengajuanBadgePolling_() {
 }
 
 function canManageEmployee_() {
-  return !!SESSION && (SESSION.role === 'Super Admin' || String(SESSION.role || '').trim().toLowerCase() === 'admin');
+  return !!SESSION && (SESSION.role === 'Super Admin' || ['admin', 'kepala departemen'].indexOf(String(SESSION.role || '').trim().toLowerCase()) !== -1);
 }
 
 function canManagePengajuan_() {
-  return !!SESSION && (SESSION.role === 'Super Admin' || String(SESSION.role || '').trim().toLowerCase() === 'admin');
+  return !!SESSION && (SESSION.role === 'Super Admin' || ['admin', 'kepala departemen'].indexOf(String(SESSION.role || '').trim().toLowerCase()) !== -1);
 }
 
 function loadPengajuanBadgeCount_() {

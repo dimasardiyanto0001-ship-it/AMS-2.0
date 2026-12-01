@@ -189,11 +189,10 @@ function ajukanJadwalDariSel_(session, updates, sumber) {
 /** Daftar pengajuan sebagai JSON string. HOD melihat semua; Supervisor hanya miliknya. */
 function getPersetujuanJadwalList(status, token) {
   const session = requireUploadAccess_(token, 'Hanya Super Admin atau Admin yang boleh membuka Persetujuan Jadwal.');
-  const isHod = isSuperAdminRole_(session.role);
   status = String(status || 'Pending');
   const list = readPjRows_()
     .map(x => x.item)
-    .filter(it => (isHod || it.username === session.username) && (status === 'ALL' || it.status === status))
+    .filter(it => (it.username === session.username || canDecidePengajuan_(session, it.username)) && (status === 'ALL' || it.status === status))
     .sort((a, b) => (a.diajukanPada < b.diajukanPada ? 1 : -1));
   return JSON.stringify(list);
 }
@@ -201,15 +200,15 @@ function getPersetujuanJadwalList(status, token) {
 /** Jumlah Pending untuk badge menu (hanya untuk HOD; role lain 0). */
 function getPersetujuanJadwalPendingCount(token) {
   const session = verifySession_(token);
-  if (!isSuperAdminRole_(session.role)) return { count: 0 };
-  return { count: readPjRows_().filter(x => x.item.status === PJ_STATUS_.PENDING).length };
+  if (!isSuperAdminRole_(session.role) && !(isKepalaDeptRole_(session.role) && session.department)) return { count: 0 };
+  return { count: readPjRows_().filter(x => x.item.status === PJ_STATUS_.PENDING && canDecidePengajuan_(session, x.item.username)).length };
 }
 
 /** Rincian perubahan dikelompokkan per karyawan: lama (saat diajukan), baru, dan nilai sekarang di Jadwal. */
 function getPersetujuanJadwalDetail(id, token) {
   const session = requireUploadAccess_(token, 'Hanya Super Admin atau Admin yang boleh membuka Persetujuan Jadwal.');
   const found = findPjRow_(id);
-  if (!isSuperAdminRole_(session.role) && found.item.username !== session.username) {
+  if (found.item.username !== session.username && !canDecidePengajuan_(session, found.item.username)) {
     throw new Error('Pengajuan ini bukan milik Anda.');
   }
   const changes = readPjChanges_(found.item.id);
@@ -233,13 +232,21 @@ function pjSetStatus_(rowNum, status, oleh, catatan) {
   sheet.getRange(rowNum, PJ_COL_.STATUS, 1, 4).setValues([[status, oleh, new Date(), guardSheetText_(catatan || '', 500)]]);
 }
 
-/** HOD: setujui -> tulis perubahan ke sheet Jadwal. */
+/** Super Admin, atau Kepala Departemen yang terikat departemen. */
+function requirePjDecider_(token, pesanError) {
+  const session = verifySession_(token);
+  if (isSuperAdminRole_(session.role) || (isKepalaDeptRole_(session.role) && session.department)) return session;
+  throw new Error(pesanError);
+}
+
+/** HOD / Kepala Departemen: setujui -> tulis perubahan ke sheet Jadwal. */
 function approvePersetujuanJadwal(id, token) {
-  const session = requireSuperAdmin_(token, 'Hanya HOD (Super Admin) yang boleh menyetujui perubahan Jadwal.');
+  const session = requirePjDecider_(token, 'Hanya HOD (Super Admin) atau Kepala Departemen yang boleh menyetujui perubahan Jadwal.');
   let hasil = null;
 
   withScriptLock_(() => {
     const found = findPjRow_(id);
+    if (!canDecidePengajuan_(session, found.item.username)) throw new Error('Pengajuan ini bukan dari departemen Anda.');
     if (found.item.status !== PJ_STATUS_.PENDING) throw new Error('Pengajuan ini sudah berstatus ' + found.item.status + '.');
 
     const jadwalSheet = getSheet_(CONFIG.SHEET_JADWAL);
@@ -250,6 +257,7 @@ function approvePersetujuanJadwal(id, token) {
     }
 
     const changes = readPjChanges_(found.item.id);
+    assertNamesInScope_(changes.map(c => String(c[0] || '').trim()));     // Kepala Departemen: hanya karyawan departemennya
     const current = pjCurrentJadwalMap_(jadwalSheet);
     const dayCount = getDayColCount_(jadwalSheet);
     const shiftCodes = getShiftCodesDynamic_();
@@ -283,9 +291,10 @@ function approvePersetujuanJadwal(id, token) {
 
 /** HOD: tolak (perubahan dibuang, Jadwal tidak berubah). */
 function rejectPersetujuanJadwal(id, catatan, token) {
-  const session = requireSuperAdmin_(token, 'Hanya HOD (Super Admin) yang boleh menolak perubahan Jadwal.');
+  const session = requirePjDecider_(token, 'Hanya HOD (Super Admin) atau Kepala Departemen yang boleh menolak perubahan Jadwal.');
   withScriptLock_(() => {
     const found = findPjRow_(id);
+    if (!canDecidePengajuan_(session, found.item.username)) throw new Error('Pengajuan ini bukan dari departemen Anda.');
     if (found.item.status !== PJ_STATUS_.PENDING) throw new Error('Pengajuan ini sudah berstatus ' + found.item.status + '.');
     pjSetStatus_(found.rowNum, PJ_STATUS_.REJECTED, session.nama || session.username, catatan);
     SpreadsheetApp.flush();

@@ -37,7 +37,7 @@ function uploadGridFile_(token, base64Data, filename, opts) {
     : requireSuperAdmin_(token, opts.roleError);
   if (!base64Data) throw new Error('File tidak ditemukan / kosong.');
 
-  const stage = !!opts.stageForApproval && !isSuperAdminRole_(session.role);
+  const stage = !!opts.stageForApproval && !canEditJadwalDirect_(session);
 
   let bukanDepartemen = [];
   const applyResult = withTempSpreadsheet_(base64Data, filename, '_TEMP_UPLOAD_', MIME_XLSX_, UPLOAD_ERR_XLSX_, fileId => {

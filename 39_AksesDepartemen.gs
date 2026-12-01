@@ -133,6 +133,9 @@ function setUserDepartment(username, department, token) {
     if (isSuperAdminRole_(resolveRoleName_(found.row[USERS_COL.ROLE - 1])) && canonical) {
       throw new Error('Akun Super Admin tidak dapat dibatasi ke satu departemen.');
     }
+    if (isKepalaDeptRole_(found.row[USERS_COL.ROLE - 1]) && !canonical) {
+      throw new Error('Kepala Departemen wajib punya departemen. Pilih satu departemen.');
+    }
     sheet.getRange(found.rowNumber, USERS_COL.DEPARTMENT).setValue(canonical);
     SpreadsheetApp.flush();
   });

@@ -48,7 +48,7 @@ function notifHodEmails_(users) {
 
 /** Admin yang terikat departemen (yang bisa dipantau drafnya). */
 function notifScopedAdmins_(users) {
-  return users.filter(u => u.role === 'Admin' && u.department);
+  return users.filter(u => isAdminRole_(u.role) && u.department);
 }
 
 /** Himpunan deptKey_ departemen yang sudah punya baris draf untuk bulan tujuan. */

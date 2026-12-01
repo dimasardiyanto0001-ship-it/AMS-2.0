@@ -39,7 +39,29 @@ function requireSuperAdmin_(token, pesanError) {
 
 /** True jika role = "Admin" (supervisor). Role lama huruf kecil "admin" sudah dipetakan ke Super Admin. */
 function isAdminRole_(rawRole) {
-  return normalizeRoleKey_(resolveRoleName_(rawRole)) === 'admin';
+  const k = normalizeRoleKey_(resolveRoleName_(rawRole));
+  return k === 'admin' || k === normalizeRoleKey_(KEPALA_DEPT_ROLE);   // Kepala Departemen = Admin + wewenang di departemennya
+}
+
+const KEPALA_DEPT_ROLE = 'Kepala Departemen';
+
+function isKepalaDeptRole_(rawRole) {
+  return normalizeRoleKey_(resolveRoleName_(rawRole)) === normalizeRoleKey_(KEPALA_DEPT_ROLE);
+}
+
+/**
+ * Boleh mengubah Jadwal langsung (tanpa antrean persetujuan): Super Admin, atau Kepala Departemen
+ * yang terikat departemen (penulisannya tetap dibatasi ke departemennya oleh CURRENT_SCOPE_DEPT_).
+ */
+function canEditJadwalDirect_(session) {
+  return isSuperAdminRole_(session.role) || (isKepalaDeptRole_(session.role) && !!session.department);
+}
+
+/** Boleh memutuskan (setujui/tolak) pengajuan jadwal milik `pengaju` (username)? */
+function canDecidePengajuan_(session, pengajuUsername) {
+  if (isSuperAdminRole_(session.role)) return true;
+  if (!isKepalaDeptRole_(session.role) || !session.department) return false;
+  return deptKey_(readUserDepartment_(pengajuUsername)) === deptKey_(session.department);
 }
 
 /** Upload realisasi / finger: boleh Super Admin dan Admin (supervisor). */
@@ -54,6 +76,7 @@ function requireUploadAccess_(token, pesanError) {
 const ROLE_DESC_ = {
   'Super Admin': 'Akses penuh ke seluruh sistem (tidak bisa diubah)',
   'Admin': 'Akses administratif - hak akses diatur manual lewat matrix',
+  'Kepala Departemen': 'Seperti Admin, plus mengubah jadwal langsung & menyetujui pengajuan Admin di departemennya sendiri (wajib punya departemen)',
   'Staff': 'Akses operasional harian'
 };
 
@@ -104,6 +127,7 @@ function createPermissionsSheet_(ss) {
     const isSetting = m.key.indexOf('setting') === 0;
     rows.push([SUPER_ADMIN_ROLE, m.key, true, true]);
     rows.push(['Admin', m.key, false, false]);
+    rows.push([KEPALA_DEPT_ROLE, m.key, false, false]);
     rows.push(['Staff', m.key, !isSetting, !isSetting]);
   });
   sheet.getRange(2, 1, rows.length, 4).setValues(rows);
@@ -122,6 +146,7 @@ function ensureRolesSheets_() {
     let rolesSheet = ss.getSheetByName(CONFIG.SHEET_ROLES);
     let permSheet = ss.getSheetByName(CONFIG.SHEET_ROLE_PERMISSIONS);
     const permIsNew = !permSheet;
+    let newKepalaRole = false;
 
     if (!rolesSheet) {
       rolesSheet = createRolesSheet_(ss);
@@ -130,6 +155,10 @@ function ensureRolesSheets_() {
       dedupeRows_(rolesSheet, 2, row => normalizeRoleKey_(row[0]));
       const names = readColumn_(rolesSheet, 1).map(normalizeRoleKey_);
       if (names.indexOf('admin') === -1) rolesSheet.appendRow(['Admin', ROLE_DESC_['Admin']]);
+      if (names.indexOf(normalizeRoleKey_(KEPALA_DEPT_ROLE)) === -1) {
+        rolesSheet.appendRow([KEPALA_DEPT_ROLE, ROLE_DESC_[KEPALA_DEPT_ROLE]]);
+        newKepalaRole = true;
+      }
     }
 
     if (!permSheet) {
@@ -150,9 +179,22 @@ function ensureRolesSheets_() {
         return role && menu ? role + '||' + menu : '';
       });
       fillMissingPermissionRows_(rolesSheet, permSheet);
+      if (newKepalaRole) copyRolePermissions_(permSheet, 'Admin', KEPALA_DEPT_ROLE);
     }
     return { rolesSheet, permSheet };
   });
+}
+
+/** Salin izin menu satu role ke role lain (dipakai sekali saat role Kepala Departemen dibuat). */
+function copyRolePermissions_(permSheet, fromRole, toRole) {
+  const last = permSheet.getLastRow();
+  if (last < 2) return;
+  const range = permSheet.getRange(2, 1, last - 1, 4);
+  const rows = range.getValues();
+  const src = {};
+  rows.forEach(r => { if (String(r[0]) === fromRole) src[String(r[1])] = [r[2], r[3]]; });
+  rows.forEach(r => { if (String(r[0]) === toRole && src[String(r[1])]) { r[2] = src[String(r[1])][0]; r[3] = src[String(r[1])][1]; } });
+  range.setValues(rows);
 }
 
 function readColumn_(sheet, col) {
@@ -268,6 +310,7 @@ function addUserWeb(nama, username, password, role, token, department) {
       if (!hit) throw new Error('Departemen "' + department + '" tidak ada di Daftar Karyawan.');
       dept = hit;
     }
+    if (isKepalaDeptRole_(role) && !dept) throw new Error('Role Kepala Departemen wajib punya departemen. Pilih departemennya.');
     sheet.appendRow([username, hashPasswordWithSalt_(password, salt), nama, role, salt, 'Aktif', dept]);
     SpreadsheetApp.flush();
   });

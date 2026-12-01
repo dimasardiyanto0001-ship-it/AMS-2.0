@@ -151,7 +151,8 @@ function saveJadwal(rowIndex, dayIndex, kode, token) {
   dayIndex = Number(dayIndex);
 
   // Supervisor (Admin): perubahan masuk antrean Persetujuan Jadwal, belum ditulis ke sheet.
-  if (!isSuperAdminRole_(session.role)) {
+  // Super Admin & Kepala Departemen (terbatas departemennya) menulis langsung.
+  if (!canEditJadwalDirect_(session)) {
     const info = ajukanJadwalDariSel_(session, [{ rowIndex: rowIndex, dayIndex: dayIndex, kode: kode }], 'Edit sel jadwal');
     const pending = getAllDataInternal_(true);
     pending.persetujuanJadwal = info;
@@ -161,6 +162,7 @@ function saveJadwal(rowIndex, dayIndex, kode, token) {
   withScriptLock_(() => {
     const sheet = getSheet_(CONFIG.SHEET_JADWAL);
     validateCellTarget_(sheet, rowIndex, dayIndex);
+    assertRowsInScope_(sheet, [rowIndex]);
     sheet.getRange(rowIndex, CONFIG.FIRST_DAY_COL + dayIndex).setValue(kode);
     SpreadsheetApp.flush();
   });
@@ -207,7 +209,7 @@ function saveJadwalBatch(updates, token) {
   }
 
   // Supervisor (Admin): perubahan masuk antrean Persetujuan Jadwal, belum ditulis ke sheet.
-  if (!isSuperAdminRole_(session.role)) {
+  if (!canEditJadwalDirect_(session)) {
     const info = ajukanJadwalDariSel_(session, updates, 'Edit batch manual');
     const pending = getAllDataInternal_(true);
     pending.persetujuanJadwal = info;
@@ -218,6 +220,7 @@ function saveJadwalBatch(updates, token) {
   withScriptLock_(() => {
     const sheet = getSheet_(CONFIG.SHEET_JADWAL);
     const shiftCodes = getShiftCodesDynamic_();
+    assertRowsInScope_(sheet, updates.map(u => Number(u && u.rowIndex)));
 
     // Tahap 1: validasi SEMUA sel dulu; satu salah -> tidak ada yang ditulis.
     const items = validateCellUpdates_(sheet, updates, kode => {
