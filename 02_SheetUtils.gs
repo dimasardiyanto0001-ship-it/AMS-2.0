@@ -22,6 +22,7 @@ function withScriptLock_(fn, waitMs) {
     return fn();
   } finally {
     lock.releaseLock();
+    bumpDataVersion_();   // ada penulisan: batalkan cache data utama
   }
 }
 

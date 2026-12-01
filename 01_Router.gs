@@ -52,7 +52,7 @@ const ROUTES = {
   getMyMenuPermissions: { fn: 'getMyMenuPermissions', args: ['token'] },
 
   /* ---- DATA UTAMA & PERIODE ---- */
-  getAllData: { fn: 'getAllData', args: ['token', 'department'] },
+  getAllData: { fn: 'getAllData', args: ['token', 'department', 'force'] },
   getArchivedPeriods: { fn: 'getArchivedPeriods', args: ['token'] },
   getArchivedData: { fn: 'getArchivedData', args: ['periodKey', 'token', 'department'] },
   getPeriodMeta: { fn: 'getPeriodMeta', args: ['periodKey', 'token'] },

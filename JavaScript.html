@@ -37,7 +37,7 @@
   getRolePermissionsMatrix: ['token'],
   setRolePermissions: ['roleName', 'menuKeys', 'editMenuKeys', 'token'],
   getMyMenuPermissions: ['token'],
-  getAllData: ['token', 'department'],
+  getAllData: ['token', 'department', 'force'],
   getArchivedPeriods: ['token'],
   getArchivedData: ['periodKey', 'token', 'department'],
   getPeriodMeta: ['periodKey', 'token'],
@@ -366,7 +366,7 @@ const TAB_TITLES_ = {
         toast('Gagal memuat data: ' + err.message, true);
         if (isAuthError_(err.message)) doLogout();
       })
-      .getAllData(SESSION.token, currentDeptFilter);
+      .getAllData(SESSION.token, currentDeptFilter, !!showToast);   // Refresh manual (showToast) melewati cache
   }
 
   /* ============ RELIEVER DI DASHBOARD ============ */

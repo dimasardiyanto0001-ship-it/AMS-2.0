@@ -12,7 +12,7 @@
  *************************************************************/
 
 const THROTTLE_SYNC_SEC = 45;
-const CACHE_ALLDATA_SEC = 8;
+const CACHE_ALLDATA_SEC = 120;   // umur cache data utama; dibatalkan lebih awal oleh bumpDataVersion_() tiap ada penulisan
 const CACHE_ALLDATA_PREFIX_ = 'alldata_v1_';
 const OFFSYNC_THROTTLE_KEY_ = 'offsync_throttle';
 
@@ -43,25 +43,71 @@ function cellCode_(val) {
 
 /* ============================ ENTRY ============================ */
 
-function getAllData(token, department) {
+/**
+ * force=true (tombol Refresh manual) melewati cache. Selain itu data diambil dari cache bila masih
+ * berlaku. Cache dibatalkan otomatis setiap ada penulisan (bumpDataVersion_ dipanggil oleh
+ * withScriptLock_); edit langsung di Google Sheet baru terlihat setelah CACHE_ALLDATA_SEC detik
+ * atau saat Refresh manual.
+ */
+function getAllData(token, department, force) {
   verifySession_(token);
-  return getCachedAllData_(effectiveDept_(department));
+  return getCachedAllData_(effectiveDept_(department), force === true || force === 'true');
 }
 
-function getCachedAllData_(department) {
-  const cache = CacheService.getScriptCache();
-  const key = CACHE_ALLDATA_PREFIX_ + String(department || 'ALL');
-  const cached = cache.get(key);
-  if (cached) {
-    try { return JSON.parse(cached); } catch (e) { /* cache korup, hitung ulang */ }
+function getCachedAllData_(department, force) {
+  if (!force) {
+    const hit = readAllDataCache_(allDataKeyBase_(getDataVersion_(), department));
+    if (hit) return hit;
   }
-  const result = getAllDataInternal_(false, department);
+  return getAllDataInternal_(false, department);   // menyimpan hasilnya ke cache
+}
+
+/* ---- cache data utama: dipecah beberapa kunci (batas CacheService 100KB/kunci) ---- */
+const ALLDATA_VER_KEY_ = 'alldata_ver_v2';
+const ALLDATA_CHUNK_CHARS_ = 60000;     // konservatif: aman terhadap karakter multibyte
+const ALLDATA_MAX_CHUNKS_ = 14;
+
+function getDataVersion_() {
+  try { return CacheService.getScriptCache().get(ALLDATA_VER_KEY_) || '0'; } catch (e) { return '0'; }
+}
+
+/** Batalkan semua cache data utama (dipanggil setiap ada penulisan). */
+function bumpDataVersion_() {
+  try { CacheService.getScriptCache().put(ALLDATA_VER_KEY_, Date.now() + '' + Math.floor(Math.random() * 1000), 21600); } catch (e) {}
+}
+
+function allDataKeyBase_(ver, department) {
+  return 'adv2_' + ver + '_' + String(department || 'ALL').toLowerCase().replace(/[^a-z0-9]/g, '_');
+}
+
+function readAllDataCache_(base) {
   try {
-    cache.put(key, JSON.stringify(result), CACHE_ALLDATA_SEC);
-  } catch (e) {
-    // Terlalu besar untuk CacheService (~100KB/key): lewati cache, tidak fatal.
-  }
-  return result;
+    const cache = CacheService.getScriptCache();
+    const n = parseInt(cache.get(base + '_n'), 10);
+    if (!n || n > ALLDATA_MAX_CHUNKS_) return null;
+    const keys = [];
+    for (let i = 0; i < n; i++) keys.push(base + '_' + i);
+    const got = cache.getAll(keys);
+    let json = '';
+    for (let i = 0; i < n; i++) {
+      const part = got[keys[i]];
+      if (part === undefined || part === null) return null;   // sebagian kunci sudah hilang
+      json += part;
+    }
+    return JSON.parse(json);
+  } catch (e) { return null; }
+}
+
+function writeAllDataCache_(base, obj) {
+  try {
+    const json = JSON.stringify(obj);
+    const n = Math.ceil(json.length / ALLDATA_CHUNK_CHARS_);
+    if (n < 1 || n > ALLDATA_MAX_CHUNKS_) return;      // terlalu besar: lewati cache
+    const put = {};
+    for (let i = 0; i < n; i++) put[base + '_' + i] = json.substr(i * ALLDATA_CHUNK_CHARS_, ALLDATA_CHUNK_CHARS_);
+    put[base + '_n'] = String(n);
+    CacheService.getScriptCache().putAll(put, CACHE_ALLDATA_SEC);
+  } catch (e) { /* tidak fatal */ }
 }
 
 function maybeSyncOffFromJadwal_() {
@@ -76,7 +122,14 @@ function maybeSyncOffFromJadwal_() {
 function getAllDataInternal_(skipSync, department) {
   department = effectiveDept_(department);   // akun per-departemen: selalu terbatas ke departemennya
   if (!skipSync) maybeSyncOffFromJadwal_();
+  // Versi dibaca SETELAH sinkron (sinkron menulis & menaikkan versi), lalu hasil segar disimpan ke cache.
+  const cacheBase = allDataKeyBase_(getDataVersion_(), department);
+  const result = computeAllData_(department);
+  writeAllDataCache_(cacheBase, result);
+  return result;
+}
 
+function computeAllData_(department) {
   const ss = getSpreadsheet_();
   const jadwalFull = readGrid_(CONFIG.SHEET_JADWAL);
   const realisasiFull = readGrid_(CONFIG.SHEET_REALISASI);
