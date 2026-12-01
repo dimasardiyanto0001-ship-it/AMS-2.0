@@ -190,6 +190,26 @@ function notifUploadDrafKeHod_(session, target, jumlahKaryawan, filename) {
   }
 }
 
+/* ============================ KESIAPAN SEBELUM MULAI PERIODE BARU ============================ */
+
+/**
+ * Dipakai tombol "Mulai Periode Baru" untuk memperingatkan HOD: departemen mana yang
+ * belum upload draf bulan depan. Hanya mengecek departemen yang punya akun Admin/Kepala Departemen.
+ */
+function getKesiapanPeriodeBaru(token) {
+  requireSuperAdmin_(token, 'Hanya Super Admin yang boleh melihat kesiapan periode baru.');
+  const info = notifTargetInfo_(new Date());
+  const covered = drafDeptCoverage_(info.key);
+  const depts = {};
+  notifScopedAdmins_(listNotifUsers_()).forEach(a => { depts[deptKey_(a.department)] = a.department; });
+  const keys = Object.keys(depts).sort();
+  return {
+    bulan: info.label,
+    sudahUpload: keys.filter(k => covered[k]).map(k => depts[k]),
+    belumUpload: keys.filter(k => !covered[k]).map(k => depts[k])
+  };
+}
+
 /* ============================ AKUN: EMAIL ============================ */
 
 function setUserEmail(username, email, token) {
