@@ -253,3 +253,29 @@ function ujiKirimNotifikasiJadwal() {
     notifScopedAdmins_(users).filter(a => isValidEmail_(a.email)).length + ').</p>');
   Logger.log('Email uji terkirim ke: ' + hod.join(', ') + ' | sisa kuota harian: ' + MailApp.getRemainingDailyQuota());
 }
+
+/* ============================ ALAT UKUR KECEPATAN (jalankan dari editor) ============================ */
+
+/**
+ * Jalankan ukurKecepatan dari editor, lalu buka Log eksekusi. Mencatat lama (ms) tiap tahap
+ * pembuatan data utama, supaya terlihat bagian mana yang paling lambat.
+ */
+function ukurKecepatan() {
+  const rows = [];
+  const t = (nama, fn) => {
+    const s = Date.now();
+    let note = '';
+    try { fn(); } catch (e) { note = ' (error: ' + e.message + ')'; }
+    rows.push(nama + ': ' + (Date.now() - s) + ' ms' + note);
+  };
+  CURRENT_SCOPE_DEPT_ = '';
+  t('Baca grid Jadwal', () => readGrid_(CONFIG.SHEET_JADWAL));
+  t('Baca grid Realisasi', () => readGrid_(CONFIG.SHEET_REALISASI));
+  t('Baca Rekap (getRekap_)', () => getRekap_());
+  t('Master karyawan (DataKaryawan)', () => getKaryawanMasterMap_());
+  t('Struktur role & izin', () => ensureRolesSheets_());
+  t('Sinkron OFF dari Jadwal', () => syncOffFromJadwal_());
+  t('Notifikasi', () => getNotificationsInternal_());
+  t('getAllDataInternal_ TOTAL (tanpa sinkron)', () => getAllDataInternal_(true));
+  Logger.log('=== HASIL UKUR KECEPATAN ===\n' + rows.join('\n'));
+}
