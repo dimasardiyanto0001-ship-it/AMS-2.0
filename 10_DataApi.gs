@@ -12,7 +12,7 @@
  *************************************************************/
 
 const THROTTLE_SYNC_SEC = 45;
-const CACHE_ALLDATA_SEC = 120;   // umur cache data utama; dibatalkan lebih awal oleh bumpDataVersion_() tiap ada penulisan
+const CACHE_ALLDATA_SEC = 600;   // umur cache data utama; dibatalkan lebih awal oleh bumpDataVersion_() tiap ada penulisan
 const CACHE_ALLDATA_PREFIX_ = 'alldata_v1_';
 const OFFSYNC_THROTTLE_KEY_ = 'offsync_throttle';
 
