@@ -269,6 +269,9 @@ function ukurKecepatan() {
     rows.push(nama + ': ' + (Date.now() - s) + ' ms' + note);
   };
   CURRENT_SCOPE_DEPT_ = '';
+  t('LOGIN: buka sheet Users (getUsersSheet_)', () => getUsersSheet_());
+  t('LOGIN: cari user (findUserRow_)', () => findUserRow_(getSheet_(CONFIG.SHEET_USERS), 'x'));
+  t('LOGIN: hash password ' + AUTH_HASH_ITERATIONS + 'x', () => hashPasswordWithSalt_('contoh', 'garam'));
   t('Baca grid Jadwal', () => readGrid_(CONFIG.SHEET_JADWAL));
   t('Baca grid Realisasi', () => readGrid_(CONFIG.SHEET_REALISASI));
   t('Baca Rekap (getRekap_)', () => getRekap_());

@@ -885,10 +885,25 @@ function onDepartmentFilterChange() {
     }
     updateInputEditability();
   }
-  function postLoginLoad_(retriesLeft) {
+  function postLoginLoad_(retriesLeft, prefetched) {
     if (retriesLeft === undefined) retriesLeft = 6;
+    if (prefetched) { afterInitialData_(prefetched); return; }   // data sudah ikut dalam hasil login
     google.script.run
-      .withSuccessHandler(data => {
+      .withSuccessHandler(data => afterInitialData_(data))
+      .withFailureHandler(err => {
+        if (retriesLeft > 0 && isAuthError_(err.message)) {
+          setTimeout(() => postLoginLoad_(retriesLeft - 1), 1200);
+        } else {
+          toast('Gagal memuat data: ' + err.message, true);
+          if (isAuthError_(err.message)) doLogout();
+        }
+      })
+      .getAllData(SESSION.token, currentDeptFilter);
+  }
+
+  function afterInitialData_(data) {
+    {
+      {
         STATE = data;
         renderAll();
         loadArchivedPeriodsList();
@@ -899,16 +914,8 @@ function onDepartmentFilterChange() {
         loadUnassignedEmployees_();
         loadTrenBulanan_();
         loadPreviousPeriodComparison_();
-      })
-      .withFailureHandler(err => {
-        if (retriesLeft > 0 && isAuthError_(err.message)) {
-          setTimeout(() => postLoginLoad_(retriesLeft - 1), 1200);
-        } else {
-          toast('Gagal memuat data: ' + err.message, true);
-          if (isAuthError_(err.message)) doLogout();
-        }
-      })
-      .getAllData(SESSION.token, currentDeptFilter);
+      }
+    }
   }
       function submitGateLogin() {
     const username = document.getElementById('gateUsername').value.trim();
@@ -925,6 +932,8 @@ function onDepartmentFilterChange() {
       .withSuccessHandler(res => {
         btn.disabled = false;
         btn.textContent = 'Masuk';
+        const initialData = res.initialData || null;
+        delete res.initialData;          // jangan ikut tersimpan di sessionStorage
         SESSION = res;
         try {
           sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(SESSION));
@@ -933,7 +942,7 @@ function onDepartmentFilterChange() {
         }
         showAppShell();
         toast('Login berhasil, selamat datang ' + res.nama);
-        postLoginLoad_();
+        postLoginLoad_(undefined, initialData);
       })
       .withFailureHandler(err => {
         btn.disabled = false;
