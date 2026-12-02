@@ -241,6 +241,30 @@ function setupPengingatJadwalTrigger() {
   Logger.log('Pemicu pengingat jadwal terpasang: setiap hari jam ' + ('0' + NOTIF_HOUR_).slice(-2) + ':00.');
 }
 
+/* ============================ PEMANASAN CACHE ============================ */
+
+/**
+ * Dipicu tiap 5 menit: menyiapkan cache data utama (semua departemen + tiap departemen) supaya
+ * login & pembukaan pertama tidak perlu menghitung ulang dari nol (4-7 detik). Bila cache masih
+ * berlaku, tidak ada kerja berarti.
+ */
+function pemanasanCacheData_() {
+  CURRENT_SCOPE_DEPT_ = '';
+  const targets = [''];
+  try { listDepartmentsInMaster_().forEach(d => targets.push(d)); } catch (e) {}
+  targets.forEach(d => {
+    try { getCachedAllData_(d || 'ALL', false); } catch (e) { Logger.log('Pemanasan gagal (' + d + '): ' + e.message); }
+  });
+}
+
+function setupPemanasanCacheTrigger() {
+  ScriptApp.getProjectTriggers().forEach(t => {
+    if (t.getHandlerFunction() === 'pemanasanCacheData_') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('pemanasanCacheData_').timeBased().everyMinutes(5).create();
+  Logger.log('Pemicu pemanasan cache terpasang: setiap 5 menit.');
+}
+
 function ujiKirimNotifikasiJadwal() {
   const users = listNotifUsers_();
   const hod = notifHodEmails_(users);
