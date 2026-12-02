@@ -129,6 +129,33 @@
     var body = { action: actionName };
     paramNames.forEach(function (name, i) { body[name] = args[i]; });
 
+    // Antrean panggilan: panggilan latar (badge, notifikasi, tren, dsb.) dibatasi 2 sekaligus
+    // supaya klik pengguna tidak antre di belakang belasan panggilan serentak saat halaman dibuka.
+    gasQueue_.push({ body: body, onSuccess: onSuccess, onFailure: onFailure, low: !!GAS_LOW_PRIORITY_[actionName] });
+    pumpGasQueue_();
+  }
+
+  var GAS_LOW_PRIORITY_ = { getNotifications: 1, getPengajuanPendingCount: 1, getPersetujuanJadwalPendingCount: 1,
+    getRelieverSummary: 1, getJadwalDrafList: 1, getArchivedPeriods: 1, getMonthlyTrendYear: 1 };
+  var GAS_MAX_INFLIGHT_ = 4, GAS_MAX_LOW_INFLIGHT_ = 2;
+  var gasQueue_ = [], gasInFlight_ = 0, gasLowInFlight_ = 0;
+
+  function pumpGasQueue_() {
+    while (gasQueue_.length && gasInFlight_ < GAS_MAX_INFLIGHT_) {
+      var idx = -1;
+      for (var i = 0; i < gasQueue_.length; i++) { if (!gasQueue_[i].low) { idx = i; break; } }   // panggilan pengguna lebih dulu
+      if (idx === -1 && gasLowInFlight_ < GAS_MAX_LOW_INFLIGHT_) idx = 0;
+      if (idx === -1) return;                                                                   // sisa hanya panggilan latar & jatahnya penuh
+      var job = gasQueue_.splice(idx, 1)[0];
+      gasInFlight_++; if (job.low) gasLowInFlight_++;
+      sendGasJob_(job);
+    }
+  }
+
+  function sendGasJob_(job) {
+    var body = job.body, onSuccess = job.onSuccess, onFailure = job.onFailure;
+    var finish = function () { gasInFlight_--; if (job.low) gasLowInFlight_--; pumpGasQueue_(); };
+
     fetch(GAS_WEBAPP_URL_, {
       method: 'POST',
       // WAJIB text/plain (bukan application/json) supaya browser tidak
@@ -139,10 +166,12 @@
     })
       .then(function (res) { return res.json(); })
       .then(function (json) {
+        finish();
         if (json.success) { if (onSuccess) onSuccess(json.data); }
         else { if (onFailure) onFailure({ message: json.error || 'Terjadi kesalahan di server.' }); }
       })
       .catch(function (err) {
+        finish();
         if (onFailure) onFailure({ message: 'Gagal terhubung ke server Apps Script: ' + err.message });
       });
   }
