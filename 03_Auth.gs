@@ -111,10 +111,17 @@ function migrateUserRoles_(sheet) {
 /** Buka sheet Users dalam keadaan skema & role sudah termigrasi. */
 function getUsersSheet_() {
   const sheet = getSheet_(CONFIG.SHEET_USERS);
-  ensureUsersSheetColumns_(sheet);
-  migrateUserRoles_(sheet);
+  // Cek kolom & migrasi role cukup sesekali (bukan di setiap login/panggilan): hemat beberapa pembacaan sheet.
+  const cache = CacheService.getScriptCache();
+  if (!cache.get(USERS_STRUCT_KEY_)) {
+    ensureUsersSheetColumns_(sheet);
+    migrateUserRoles_(sheet);
+    try { cache.put(USERS_STRUCT_KEY_, '1', 600); } catch (e) {}
+  }
   return sheet;
 }
+
+const USERS_STRUCT_KEY_ = 'users_struct_v1';
 
 /** Cari baris user (case-insensitive). @return {{rowNumber:number, row:Array}|null} */
 function findUserRow_(sheet, username) {
@@ -189,7 +196,13 @@ function login(username, password) {
   };
   session.department = resolveScopeDept_(session);   // '' = tidak dibatasi (Super Admin / akun tanpa departemen)
   CacheService.getScriptCache().put('session_' + token, JSON.stringify(session), CONFIG.SESSION_DURATION_SEC);
-  return Object.assign({ token }, session);
+  const result = Object.assign({ token }, session);
+  // Data utama ikut dikirim bersama hasil login, jadi browser tidak perlu satu panggilan ke server lagi.
+  try {
+    CURRENT_SCOPE_DEPT_ = session.department;
+    result.initialData = getCachedAllData_(effectiveDept_('ALL'), false);
+  } catch (e) { /* gagal: browser akan memanggil getAllData sendiri */ }
+  return result;
 }
 
 function logout(token) {
