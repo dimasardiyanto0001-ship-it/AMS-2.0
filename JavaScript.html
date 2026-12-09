@@ -21,6 +21,7 @@
   // (bukan diam-diam gagal), supaya gampang diperbaiki.
   var GAS_PARAM_MAP_ = {
   login: ['username', 'password'],
+  ping: [],
   getBrandConfig: [],
   saveBrandConfig: ['config', 'token'],
   logout: ['token'],
@@ -118,6 +119,9 @@
   getNotifications: ['token'],
   chatWithAI: ['pesan', 'token']
   };
+  // Bangunkan server segera saat halaman dibuka (sebelum pengguna selesai mengetik password).
+  setTimeout(function () { try { callGasAction_('ping', [], function () {}, function () {}); } catch (e) {} }, 0);
+
   function callGasAction_(actionName, args, onSuccess, onFailure) {
     var paramNames = GAS_PARAM_MAP_[actionName];
     if (!paramNames) {
@@ -4786,9 +4790,23 @@ function submitRejectPengajuan() {
 
       /* ============ DOWNLOAD DASHBOARD SEBAGAI PDF (screenshot HTML, bukan sheet) ============ */
 
+function loadScriptOnce_(url) {
+  return new Promise(function (resolve, reject) {
+    if (document.querySelector('script[data-lib="' + url + '"]')) { resolve(); return; }
+    var s = document.createElement('script');
+    s.src = url; s.setAttribute('data-lib', url);
+    s.onload = function () { resolve(); };
+    s.onerror = function () { s.remove(); reject(new Error('gagal memuat ' + url)); };
+    document.head.appendChild(s);
+  });
+}
+
 async function downloadDashboardPdf() {
-  if (typeof html2canvas === 'undefined' || typeof jspdf === 'undefined') {
-    toast('Library PDF belum termuat, coba refresh halaman.', true);
+  try {
+    if (typeof html2canvas === 'undefined') await loadScriptOnce_('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    if (typeof jspdf === 'undefined') await loadScriptOnce_('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  } catch (e) {
+    toast('Library PDF gagal dimuat, periksa koneksi lalu coba lagi.', true);
     return;
   }
 

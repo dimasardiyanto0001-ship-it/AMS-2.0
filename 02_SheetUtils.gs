@@ -15,14 +15,14 @@ function getSheet_(name) {
 }
 
 /** Jalankan fn() di dalam script lock; lock selalu dilepas. */
-function withScriptLock_(fn, waitMs) {
+function withScriptLock_(fn, waitMs, tanpaBump) {
   const lock = LockService.getScriptLock();
   lock.waitLock(waitMs || 15000);
   try {
     return fn();
   } finally {
     lock.releaseLock();
-    bumpDataVersion_();   // ada penulisan: batalkan cache data utama
+    if (!tanpaBump) bumpDataVersion_();   // ada penulisan: batalkan cache data utama
   }
 }
 

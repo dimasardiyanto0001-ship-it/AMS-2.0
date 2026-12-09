@@ -363,7 +363,8 @@ function syncOffFromJadwal_() {
       realisasiRange.setValues(realisasiGrid);
       SpreadsheetApp.flush();
       Logger.log('syncOffFromJadwal_: ' + updated + ' sel Realisasi otomatis diisi "OFF" sesuai Jadwal.');
+      bumpDataVersion_();   // hanya batalkan cache bila memang ada sel yang berubah
     }
     return { updated: updated };
-  }, 10000);
+  }, 10000, true);
 }
