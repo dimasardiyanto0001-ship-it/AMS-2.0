@@ -103,16 +103,21 @@ function saveRealisasi(rowIndex, dayIndex, kode, token) {
   assertValidStatusCode_(kode);
   dayIndex = Number(dayIndex); // string "5" + 1 akan jadi "51" di log; paksa angka
 
+  let perubahan = [], periode = '';
   withScriptLock_(() => {
     const sheet = getSheet_(CONFIG.SHEET_REALISASI);
     validateCellTarget_(sheet, rowIndex, dayIndex);
     assertRowsInScope_(sheet, [rowIndex]);
+    perubahan = bacaPerubahanSel_(sheet, [{ row: Number(rowIndex), day: dayIndex, kode: kode }]);
+    periode = labelPeriodeSheet_(sheet);
     sheet.getRange(rowIndex, CONFIG.FIRST_DAY_COL + dayIndex).setValue(realisasiCellValue_(kode));
     SpreadsheetApp.flush();
   });
 
   catatAuditLog_(session, 'Edit Realisasi', 'Realisasi',
-    'Baris ' + rowIndex + ', Hari ke-' + (dayIndex + 1), 'Kode diubah jadi "' + kode + '"');
+    perubahan.length ? perubahan[0].nama : 'Baris ' + rowIndex,
+    perubahan.length ? 'Mengubah realisasi ' + deskripsiPerubahanSel_(perubahan) + (periode ? ' (periode ' + periode + ')' : '')
+                     : 'Hari ke-' + (dayIndex + 1) + ', kode diubah jadi "' + kode + '"');
 
   return getAllDataInternal_(true);
 }
@@ -120,6 +125,7 @@ function saveRealisasi(rowIndex, dayIndex, kode, token) {
 function saveRealisasiBatch(updates, token) {
   const session = requireMenuEditAccess_(token, 'input');
   if (!Array.isArray(updates)) throw new Error('Data update harus berupa daftar sel.');
+  let perubahan = [], periode = '';
 
   withScriptLock_(() => {
     const sheet = getSheet_(CONFIG.SHEET_REALISASI);
@@ -128,13 +134,18 @@ function saveRealisasiBatch(updates, token) {
     const items = validateCellUpdates_(sheet, updates, assertValidStatusCode_);
     assertRowsInScope_(sheet, items.map(it => it.row));
 
+    perubahan = bacaPerubahanSel_(sheet, items);
+    periode = labelPeriodeSheet_(sheet);
     // Tahap 2: tulis (per baris, hari berurutan digabung).
     writeGridCells_(sheet, items, realisasiCellValue_);
     SpreadsheetApp.flush();
   }, 20000);
 
+  const nKaryawan = Object.keys(perubahan.reduce((o, c) => { o[c.nama] = 1; return o; }, {})).length;
   catatAuditLog_(session, 'Edit Realisasi (Batch)', 'Realisasi',
-    updates.length + ' sel', 'Update batch ' + updates.length + ' sel realisasi');
+    updates.length + ' sel' + (nKaryawan ? ' / ' + nKaryawan + ' karyawan' : ''),
+    'Mengubah ' + updates.length + ' sel realisasi' + (nKaryawan ? ' pada ' + nKaryawan + ' karyawan' : '') +
+    (periode ? ' (periode ' + periode + ')' : '') + (perubahan.length ? ': ' + deskripsiPerubahanSel_(perubahan) : ''));
 
   return getAllDataInternal_(true);
 }
@@ -159,16 +170,21 @@ function saveJadwal(rowIndex, dayIndex, kode, token) {
     return pending;
   }
 
+  let perubahan = [], periode = '';
   withScriptLock_(() => {
     const sheet = getSheet_(CONFIG.SHEET_JADWAL);
     validateCellTarget_(sheet, rowIndex, dayIndex);
     assertRowsInScope_(sheet, [rowIndex]);
+    perubahan = bacaPerubahanSel_(sheet, [{ row: Number(rowIndex), day: dayIndex, kode: kode }]);
+    periode = labelPeriodeSheet_(sheet);
     sheet.getRange(rowIndex, CONFIG.FIRST_DAY_COL + dayIndex).setValue(kode);
     SpreadsheetApp.flush();
   });
 
   catatAuditLog_(session, 'Edit Jadwal', 'Jadwal',
-    'Baris ' + rowIndex + ', Hari ke-' + (dayIndex + 1), 'Kode diubah jadi "' + kode + '"');
+    perubahan.length ? perubahan[0].nama : 'Baris ' + rowIndex,
+    perubahan.length ? 'Mengubah jadwal ' + deskripsiPerubahanSel_(perubahan) + (periode ? ' (periode ' + periode + ')' : '')
+                     : 'Hari ke-' + (dayIndex + 1) + ', kode diubah jadi "' + kode + '"');
 
   return getAllDataInternal_();
 }
@@ -216,7 +232,7 @@ function saveJadwalBatch(updates, token) {
     return pending;
   }
 
-  let summary = null;
+  let summary = null, perubahan = [], periode = '';
   withScriptLock_(() => {
     const sheet = getSheet_(CONFIG.SHEET_JADWAL);
     const shiftCodes = getShiftCodesDynamic_();
@@ -227,12 +243,19 @@ function saveJadwalBatch(updates, token) {
       if (kode !== '' && !shiftCodes.hasOwnProperty(kode)) throw new Error('Kode shift tidak valid: ' + kode);
     });
 
+    perubahan = bacaPerubahanSel_(sheet, items);
+    periode = labelPeriodeSheet_(sheet);
     // Tahap 2: tulis (per baris, hari berurutan digabung).
     writeGridCells_(sheet, items, kode => kode);
     SpreadsheetApp.flush();
     summary = summarizeJadwalBatch_(items);
   }, 20000);
 
-  catatAuditLog_(session, 'Edit Jadwal (Batch)', 'Jadwal', summary.total + ' sel', summary.detail);
+  const nKaryawan = Object.keys(perubahan.reduce((o, c) => { o[c.nama] = 1; return o; }, {})).length;
+  catatAuditLog_(session, 'Edit Jadwal (Batch)', 'Jadwal',
+    summary.total + ' sel' + (nKaryawan ? ' / ' + nKaryawan + ' karyawan' : ''),
+    perubahan.length
+      ? 'Mengubah ' + summary.total + ' sel jadwal pada ' + nKaryawan + ' karyawan' + (periode ? ' (periode ' + periode + ')' : '') + ': ' + deskripsiPerubahanSel_(perubahan)
+      : summary.detail);
   return getAllDataInternal_();
 }
