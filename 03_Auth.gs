@@ -109,6 +109,11 @@ function migrateUserRoles_(sheet) {
 }
 
 /** Buka sheet Users dalam keadaan skema & role sudah termigrasi. */
+/** Panggilan ringan tanpa login: dikirim saat halaman dibuka supaya Apps Script sudah "hangat" ketika pengguna menekan Login. */
+function ping() {
+  return 'ok';
+}
+
 function getUsersSheet_() {
   const sheet = getSheet_(CONFIG.SHEET_USERS);
   // Cek kolom & migrasi role cukup sesekali (bukan di setiap login/panggilan): hemat beberapa pembacaan sheet.

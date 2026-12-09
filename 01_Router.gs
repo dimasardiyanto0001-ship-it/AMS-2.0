@@ -32,6 +32,7 @@ const HTML_ENTRY_FILE = 'Index';
 const ROUTES = {
   /* ---- AUTH & AKUN ---- */
   login: { fn: 'login', args: ['username', 'password'], public: true },
+  ping: { fn: 'ping', args: [], public: true },
   getBrandConfig: { fn: 'getBrandConfig', args: [], public: true },
   saveBrandConfig: { fn: 'saveBrandConfig', args: ['config', 'token'] },
   logout: { fn: 'logout', args: ['token'] },
