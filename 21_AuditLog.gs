@@ -55,6 +55,69 @@ function catatAuditLog_(session, aksi, modul, target, detail) {
   }
 }
 
+/* ---- Deskripsi perubahan sel yang mudah dibaca (nama karyawan, tanggal, dari -> jadi) ---- */
+
+/** [1,2,3,5] -> "1-3, 5" */
+function ringkasTanggal_(days1) {
+  const d = days1.slice().sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < d.length; ) {
+    let j = i;
+    while (j + 1 < d.length && d[j + 1] === d[j] + 1) j++;
+    out.push(j > i ? d[i] + '-' + d[j] : String(d[i]));
+    i = j + 1;
+  }
+  return out.join(', ');
+}
+
+/**
+ * changes: [{nama, day (0-based), lama, baru}] -> teks, mis.
+ * "Nurul Anwar: tgl 1-5 P→MD, tgl 8 OFF→P | Dimas: tgl 3 (kosong)→S". Dipotong agar tidak kepanjangan.
+ */
+function deskripsiPerubahanSel_(changes, maxLen) {
+  maxLen = maxLen || 380;
+  const label = v => (v === '' || v === null || v === undefined) ? '(kosong)' : String(v).trim();
+  const byNama = {}, order = [];
+  changes.forEach(c => {
+    const nama = String(c.nama || '').trim() || '(tanpa nama)';
+    if (!byNama[nama]) { byNama[nama] = {}; order.push(nama); }
+    const key = label(c.lama) + '\u2192' + label(c.baru);
+    (byNama[nama][key] = byNama[nama][key] || []).push(Number(c.day) + 1);
+  });
+  const parts = [];
+  let used = 0, shown = 0;
+  for (let i = 0; i < order.length; i++) {
+    const nama = order[i];
+    const text = nama + ': ' + Object.keys(byNama[nama]).map(k => 'tgl ' + ringkasTanggal_(byNama[nama][k]) + ' ' + k).join(', ');
+    if (shown > 0 && used + text.length > maxLen) break;
+    parts.push(text); used += text.length + 3; shown++;
+  }
+  let s = parts.join(' | ');
+  if (shown < order.length) s += ' | dan ' + (order.length - shown) + ' karyawan lainnya';
+  return s;
+}
+
+/** Baca nama + nilai lama sel-sel yang akan diubah. items: [{row, day, kode}]. Gagal -> []. Panggil SEBELUM menulis. */
+function bacaPerubahanSel_(sheet, items) {
+  try {
+    const first = CONFIG.DATA_START_ROW;
+    const n = getLastEmployeeRow_(sheet) - first + 1;
+    if (n <= 0) return [];
+    const names = sheet.getRange(first, 2, n, 1).getValues();
+    const grid = sheet.getRange(first, CONFIG.FIRST_DAY_COL, n, getDayColCount_(sheet)).getValues();
+    return items.map(it => ({
+      nama: names[it.row - first] ? names[it.row - first][0] : '',
+      day: it.day,
+      lama: grid[it.row - first] ? grid[it.row - first][it.day] : '',
+      baru: it.kode
+    }));
+  } catch (e) { return []; }
+}
+
+function labelPeriodeSheet_(sheet) {
+  try { return String(sheet.getRange(2, 1).getValue() || '').trim(); } catch (e) { return ''; }
+}
+
 /** "yyyy-MM-dd" -> Date jam 00:00 WAKTU LOKAL script; null bila kosong; error bila format salah. */
 function parseAuditFilterDate_(text, label) {
   if (!text) return null;

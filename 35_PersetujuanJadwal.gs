@@ -165,7 +165,9 @@ function ajukanPerubahanJadwal_(session, changes, sumber, catatanRingkas) {
   }, 20000);
 
   catatAuditLog_(session, 'Ajukan Perubahan Jadwal', 'Jadwal', id,
-    sumber + ': ' + items.length + ' sel pada ' + jumlahKaryawan + ' karyawan, menunggu persetujuan HOD');
+    'Mengajukan perubahan jadwal (' + sumber + '): ' + items.length + ' sel pada ' + jumlahKaryawan + ' karyawan' +
+    (periode ? ', periode ' + periode : '') + ', menunggu persetujuan HOD. Rincian: ' +
+    deskripsiPerubahanSel_(items.map(it => ({ nama: it[0], day: it[1], baru: it[2], lama: it[3] }))));
   return { menunggu: true, id: id, jumlahSel: items.length, jumlahKaryawan: jumlahKaryawan };
 }
 
@@ -242,7 +244,7 @@ function requirePjDecider_(token, pesanError) {
 /** HOD / Kepala Departemen: setujui -> tulis perubahan ke sheet Jadwal. */
 function approvePersetujuanJadwal(id, token) {
   const session = requirePjDecider_(token, 'Hanya HOD (Super Admin) atau Kepala Departemen yang boleh menyetujui perubahan Jadwal.');
-  let hasil = null;
+  let hasil = null, rincian = [], periodeSetuju = '';
 
   withScriptLock_(() => {
     const found = findPjRow_(id);
@@ -264,11 +266,13 @@ function approvePersetujuanJadwal(id, token) {
 
     const items = [];
     let dilewati = 0;
+    rincian = []; periodeSetuju = periodeSekarang;
     changes.forEach(c => {
       const emp = current[nameKey_(c[0])];
       const kode = normalizeKode_(c[2]);
       if (!emp || c[1] < 0 || c[1] >= dayCount || (kode !== '' && !shiftCodes.hasOwnProperty(kode))) { dilewati++; return; }
       items.push({ row: emp.rowIndex, day: c[1], kode: kode });
+      rincian.push({ nama: emp.nama, day: c[1], baru: kode, lama: emp.days[c[1]] });
     });
 
     if (items.length) {
@@ -282,7 +286,9 @@ function approvePersetujuanJadwal(id, token) {
   // Di luar lock: syncOffFromJadwal_ memakai lock-nya sendiri.
   syncOffFromJadwal_();
   catatAuditLog_(session, 'Setujui Perubahan Jadwal', 'Jadwal', String(id),
-    hasil.diterapkan + ' sel diterapkan, ' + hasil.dilewati + ' dilewati (pengaju: ' + hasil.pengaju + ', ' + hasil.sumber + ')');
+    'Menyetujui pengajuan jadwal dari ' + hasil.pengaju + ' (' + hasil.sumber + '): ' + hasil.diterapkan + ' sel diterapkan, ' +
+    hasil.dilewati + ' dilewati' + (periodeSetuju ? ', periode ' + periodeSetuju : '') +
+    (rincian.length ? '. Rincian: ' + deskripsiPerubahanSel_(rincian) : ''));
 
   const result = getAllDataInternal_();
   result.persetujuanHasil = hasil;
@@ -292,27 +298,34 @@ function approvePersetujuanJadwal(id, token) {
 /** HOD: tolak (perubahan dibuang, Jadwal tidak berubah). */
 function rejectPersetujuanJadwal(id, catatan, token) {
   const session = requirePjDecider_(token, 'Hanya HOD (Super Admin) atau Kepala Departemen yang boleh menolak perubahan Jadwal.');
+  let pengaju = '', sumberAjuan = '', jmlSel = 0;
   withScriptLock_(() => {
     const found = findPjRow_(id);
     if (!canDecidePengajuan_(session, found.item.username)) throw new Error('Pengajuan ini bukan dari departemen Anda.');
     if (found.item.status !== PJ_STATUS_.PENDING) throw new Error('Pengajuan ini sudah berstatus ' + found.item.status + '.');
+    pengaju = found.item.pengaju; sumberAjuan = found.item.sumber; jmlSel = found.item.jumlahSel || 0;
     pjSetStatus_(found.rowNum, PJ_STATUS_.REJECTED, session.nama || session.username, catatan);
     SpreadsheetApp.flush();
   }, 15000);
-  catatAuditLog_(session, 'Tolak Perubahan Jadwal', 'Jadwal', String(id), String(catatan || '').substring(0, 200));
+  catatAuditLog_(session, 'Tolak Perubahan Jadwal', 'Jadwal', String(id),
+    'Menolak pengajuan jadwal dari ' + pengaju + (sumberAjuan ? ' (' + sumberAjuan + (jmlSel ? ', ' + jmlSel + ' sel' : '') + ')' : '') +
+    '. Alasan: ' + (String(catatan || '').substring(0, 200) || '-'));
   return { success: true };
 }
 
 /** Pengaju membatalkan pengajuannya sendiri selama masih Pending. */
 function batalkanPersetujuanJadwal(id, token) {
   const session = requireUploadAccess_(token, 'Hanya Super Admin atau Admin yang boleh membatalkan pengajuan jadwal.');
+  let sumberAjuan = '', jmlSel = 0;
   withScriptLock_(() => {
     const found = findPjRow_(id);
     if (found.item.username !== session.username && !isSuperAdminRole_(session.role)) throw new Error('Pengajuan ini bukan milik Anda.');
     if (found.item.status !== PJ_STATUS_.PENDING) throw new Error('Pengajuan ini sudah berstatus ' + found.item.status + '.');
+    sumberAjuan = found.item.sumber; jmlSel = found.item.jumlahSel || 0;
     pjSetStatus_(found.rowNum, PJ_STATUS_.CANCELLED, session.nama || session.username, 'Dibatalkan pengaju');
     SpreadsheetApp.flush();
   }, 15000);
-  catatAuditLog_(session, 'Batalkan Pengajuan Jadwal', 'Jadwal', String(id), '');
+  catatAuditLog_(session, 'Batalkan Pengajuan Jadwal', 'Jadwal', String(id),
+    'Membatalkan pengajuan jadwalnya sendiri' + (sumberAjuan ? ' (' + sumberAjuan + (jmlSel ? ', ' + jmlSel + ' sel' : '') + ')' : ''));
   return { success: true };
 }
