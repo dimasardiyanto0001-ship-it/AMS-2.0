@@ -248,6 +248,20 @@
 document.addEventListener('DOMContentLoaded', () => {
     initTabs();
     document.getElementById('hamburgerBtn').addEventListener('click', openSidebar);
+    // HP: periode, departemen & aksi dilipat; titik oranye = ada filter/periode selain bawaan.
+    (function () {
+      var bar = document.querySelector('.topbar'), btn = document.getElementById('topbarMoreBtn');
+      var dot = document.getElementById('topbarMoreDot');
+      var perSel = document.getElementById('periodSelector'), depSel = document.getElementById('departmentFilterSelector');
+      function updDot() { dot.classList.toggle('on', perSel.value !== 'active' || depSel.value !== 'ALL'); }
+      btn.addEventListener('click', function () {
+        var open = bar.classList.toggle('expanded');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      perSel.addEventListener('change', updDot);
+      depSel.addEventListener('change', updDot);
+      updDot();
+    })();
     document.getElementById('sidebarCloseBtn').addEventListener('click', closeSidebar);
     document.getElementById('sidebarOverlay').addEventListener('click', closeSidebar);
     document.getElementById('gateLoginSubmit').addEventListener('click', submitGateLogin);
