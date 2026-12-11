@@ -1078,6 +1078,7 @@ html { -webkit-text-size-adjust: 100%; }
 
 /* ===== Header ringkas di HP: satu baris; periode, departemen & aksi dilipat ke tombol ⚙ ===== */
 .topbar-more-btn { display: none; }
+.period-short { display: none; }
 @media (max-width: 768px) {
   .topbar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; padding: 10px 12px; gap: 8px; }
   .topbar-left { flex: 1 1 0; min-width: 0; }
@@ -1098,5 +1099,10 @@ html { -webkit-text-size-adjust: 100%; }
   #refreshBtn { font-size: 0; width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
   #refreshBtn::before { content: "⟳"; font-size: 20px; }
   .notif-bell-wrap { margin-left: 0; }
+  /* baris periode ringkas + breadcrumb hanya nama pengguna */
+  #periodText { display: none; }
+  .topbar p.period-short { display: block; }
+  .breadcrumb-bar { padding: 6px 12px; font-size: 12px; }
+  .breadcrumb-sep, .breadcrumb-path { display: none; }
 }
 </style>

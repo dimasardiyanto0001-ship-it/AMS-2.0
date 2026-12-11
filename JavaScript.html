@@ -1062,6 +1062,9 @@ function onDepartmentFilterChange() {
     document.getElementById('periodText').textContent =
       (BRAND_.orgLine || '') + '  |  ' + (STATE.period || '') + archiveTag +
       (STATE.departmentFilter ? ('  |  Department: ' + STATE.departmentFilter) : '');
+    document.getElementById('periodTextShort').textContent =
+      'Periode: ' + (STATE.period || '').replace(/^periode:?\s*/i, '') + archiveTag +
+      (STATE.departmentFilter ? ('  |  ' + STATE.departmentFilter) : '');
     document.getElementById('lastUpdate').textContent =
       'Update: ' + new Date(STATE.lastUpdate).toLocaleTimeString('id-ID');
     renderAlignmentWarnings_();
