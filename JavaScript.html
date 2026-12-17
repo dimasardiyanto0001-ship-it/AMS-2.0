@@ -598,7 +598,9 @@ function populateDepartmentFilterOptions_() {
 
 function onDepartmentFilterChange() {
   currentDeptFilter = document.getElementById('departmentFilterSelector').value;
-  loadData(true);
+  // Tanpa paksa-segar: pakai cache server bila ada (ganti departemen jadi cepat). Tombol Refresh tetap memaksa data baru.
+  toast('Memuat data departemen...');
+  loadData(false);
 }
   /* ============ LAPORAN LOG ABSENSI (EXCEL) ============ */
 
