@@ -504,17 +504,18 @@ function autoTandaiAlfaHarian_() {
     const names = realisasiSheet.getRange(CONFIG.DATA_START_ROW, 2, numRows, 1).getValues();
 
     let count = 0;
+    const alamat = [];
     for (let i = 0; i < numRows; i++) {
       const jadwalKode = String(jadwalCol[i][0] || '').trim().toUpperCase();
       const realKosong = (realisasiCol[i][0] === '' || realisasiCol[i][0] === null || realisasiCol[i][0] === undefined);
       const nama = String(names[i][0] || '').trim();
 
       if (jadwalKode && jadwalKode !== 'OFF' && realKosong && nama && !namaTerlindungi.has(nama.toLowerCase())) {
-        realisasiSheet.getRange(CONFIG.DATA_START_ROW + i, col).setValue('A');
+        alamat.push(realisasiSheet.getRange(CONFIG.DATA_START_ROW + i, col).getA1Notation());
         count++;
       }
     }
-    if (count > 0) SpreadsheetApp.flush();
+    if (count > 0) { realisasiSheet.getRangeList(alamat).setValue('A'); SpreadsheetApp.flush(); }
     return count;
   }, 20000);
 

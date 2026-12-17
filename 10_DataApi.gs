@@ -71,9 +71,31 @@ function getDataVersion_() {
   try { return CacheService.getScriptCache().get(ALLDATA_VER_KEY_) || '0'; } catch (e) { return '0'; }
 }
 
+/** Cache turunan (master karyawan per-eksekusi & di CacheService, notifikasi) dibuang setiap ada penulisan. */
+function invalidateDerivedCaches_() {
+  MASTER_MEMO_ = null;
+  try { CacheService.getScriptCache().removeAll([MASTER_CACHE_KEY_, NOTIF_CACHE_KEY_]); } catch (e) {}
+}
+
+/** Hapus banyak baris sekaligus: baris berurutan digabung jadi satu deleteRows (jauh lebih cepat dari deleteRow per baris). */
+function deleteRowsBatch_(sheet, rowNumbers) {
+  const rows = Array.from(new Set(rowNumbers)).sort((a, b) => b - a);   // dari bawah ke atas
+  let i = 0, deleted = 0;
+  while (i < rows.length) {
+    let j = i;
+    while (j + 1 < rows.length && rows[j + 1] === rows[j] - 1) j++;
+    const count = j - i + 1;
+    sheet.deleteRows(rows[j], count);   // rows[j] = baris paling atas dalam kelompok
+    deleted += count;
+    i = j + 1;
+  }
+  return deleted;
+}
+
 /** Batalkan semua cache data utama (dipanggil setiap ada penulisan). */
 function bumpDataVersion_() {
   try { CacheService.getScriptCache().put(ALLDATA_VER_KEY_, Date.now() + '' + Math.floor(Math.random() * 1000), 21600); } catch (e) {}
+  invalidateDerivedCaches_();
 }
 
 function allDataKeyBase_(ver, department) {

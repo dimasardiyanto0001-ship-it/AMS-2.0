@@ -405,6 +405,10 @@ const TAB_TITLES_ = {
     loadRelieverSummary_(!!showToast); // diminta bersamaan dengan data utama (tidak menunggu), supaya kartu reliever tidak telat
     google.script.run
       .withSuccessHandler(data => {
+        // Polling berkala: bila data sama persis dengan yang sedang tampil (cache server), jangan gambar ulang semua tabel & grafik.
+        if (!showToast && STATE && data && data.lastUpdate === STATE.lastUpdate &&
+            (data.departmentFilter || null) === (STATE.departmentFilter || null) &&
+            !!data.isArchived === !!STATE.isArchived && data.period === STATE.period) return;
         STATE = data;
         renderAll(); // renderAll juga menggambar panel reliever bila datanya sudah datang lebih dulu
         if (showToast) toast('Data terbaru dimuat');

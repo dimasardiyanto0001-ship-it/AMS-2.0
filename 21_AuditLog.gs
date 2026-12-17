@@ -50,6 +50,7 @@ function catatAuditLog_(session, aksi, modul, target, detail) {
       guardSheetText_(target || ''),
       guardSheetText_(detail || '')
     ]);
+    try { CacheService.getScriptCache().remove(NOTIF_CACHE_KEY_); } catch (e2) {}   // notifikasi langsung memuat entri baru
   } catch (e) {
     Logger.log('Gagal mencatat audit log: ' + e.message);
   }
