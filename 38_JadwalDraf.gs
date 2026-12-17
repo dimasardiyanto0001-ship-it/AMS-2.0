@@ -163,13 +163,13 @@ function deleteDrafRows_(key) {
   if (!sh || sh.getLastRow() < 2) return 0;
   const keys = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues();
   const masterScope = CURRENT_SCOPE_DEPT_ ? getKaryawanMasterMap_() : null;   // akun per-departemen: hanya baris departemennya
-  let deleted = 0;
-  for (let i = keys.length - 1; i >= 0; i--) { // dari bawah supaya indeks tetap valid
+  const hapus = [];
+  for (let i = 0; i < keys.length; i++) {
     if (String(keys[i][0]).trim() !== key) continue;
     if (masterScope && !nameInScope_(keys[i][1], masterScope)) continue;
-    sh.deleteRow(i + 2); deleted++;
+    hapus.push(i + 2);
   }
-  return deleted;
+  return deleteRowsBatch_(sh, hapus);
 }
 
 function uploadJadwalDraf(base64Data, filename, bulanKey, token) {

@@ -37,6 +37,11 @@ function getOrCreateNikSheet_() {
   let sheet = ss.getSheetByName(NIK_SHEET_NAME);
   if (!sheet) sheet = ss.insertSheet(NIK_SHEET_NAME);
 
+  // Pemeriksaan header & format dilakukan sesekali saja (hemat 2 pembacaan sheet di setiap panggilan).
+  const cache = CacheService.getScriptCache();
+  if (cache.get(NIK_SHEET_OK_KEY_)) return sheet;
+  try { cache.put(NIK_SHEET_OK_KEY_, '1', 600); } catch (e) {}
+
   const lastCol = Math.max(sheet.getLastColumn(), EMP_NUM_COLS_);
   const current = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
 
@@ -81,7 +86,26 @@ function cellText_(value) {
 /* ============================ BACA ============================ */
 
 /** Peta nama(huruf kecil) -> {nik, department, email, statusKaryawan, tanggalRegistrasi, fotoProfilUrl}. */
+const NIK_SHEET_OK_KEY_ = 'nik_sheet_ok_v1';
+const MASTER_CACHE_KEY_ = 'master_karyawan_v1';
+let MASTER_MEMO_ = null;
+
 function getKaryawanMasterMap_() {
+  if (MASTER_MEMO_) return MASTER_MEMO_;
+  try {
+    const raw = CacheService.getScriptCache().get(MASTER_CACHE_KEY_);
+    if (raw) { MASTER_MEMO_ = JSON.parse(raw); return MASTER_MEMO_; }
+  } catch (e) {}
+  const map = bacaKaryawanMasterDariSheet_();
+  MASTER_MEMO_ = map;
+  try {
+    const s = JSON.stringify(map);
+    if (s.length < 90000) CacheService.getScriptCache().put(MASTER_CACHE_KEY_, s, 120);
+  } catch (e) {}
+  return map;
+}
+
+function bacaKaryawanMasterDariSheet_() {
   const map = {};
   readEmployeeRows_(getOrCreateNikSheet_(), EMP_NUM_COLS_).forEach(row => {
     const nama = cellText_(row[EMP_COL.NAMA - 1]);

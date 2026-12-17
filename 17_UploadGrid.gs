@@ -213,7 +213,9 @@ function keepOnlyDepartmentRows_(sheet, department) {
   if (numRows <= 0) return;
 
   const names = sheet.getRange(CONFIG.DATA_START_ROW, 2, numRows, 1).getValues().map(r => nameKey_(r[0] || ''));
-  for (let i = names.length - 1; i >= 0; i--) {
-    if (names[i] && !allowed.has(names[i])) sheet.deleteRow(CONFIG.DATA_START_ROW + i);
+  const hapus = [];
+  for (let i = 0; i < names.length; i++) {
+    if (names[i] && !allowed.has(names[i])) hapus.push(CONFIG.DATA_START_ROW + i);
   }
+  deleteRowsBatch_(sheet, hapus);   // satu panggilan per kelompok baris berurutan
 }

@@ -22,11 +22,23 @@ function getNotifications(token) {
   return getNotificationsInternal_();
 }
 
+const NOTIF_CACHE_KEY_ = 'notif_cache_v1';
+
 function getNotificationsInternal_() {
+  const cache = CacheService.getScriptCache();
+  try {
+    const raw = cache.get(NOTIF_CACHE_KEY_);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
   const ss = getSpreadsheet_();
   const items = [].concat(auditNotifications_(ss), pengajuanNotifications_(ss));
   items.sort((a, b) => b.timestamp - a.timestamp);
-  return { success: true, notifications: items.slice(0, NOTIF_MAX_ITEMS_) };
+  const result = { success: true, notifications: items.slice(0, NOTIF_MAX_ITEMS_) };
+  try {
+    const s = JSON.stringify(result);
+    if (s.length < 90000) cache.put(NOTIF_CACHE_KEY_, s, 30);
+  } catch (e) {}
+  return result;
 }
 
 function auditNotifications_(ss) {
